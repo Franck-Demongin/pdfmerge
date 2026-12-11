@@ -30,11 +30,11 @@ fn main() {
         }
     };
 
-    if !cli.gui
-        && cli.inputs.is_empty()
-        && cli.output.is_none()
-        && cli.output_dir.is_none()
-        && cli.name.is_none()
+    if cli.gui
+        || (cli.inputs.is_empty()
+            && cli.output.is_none()
+            && cli.output_dir.is_none()
+            && cli.name.is_none())
     {
         gui::run();
         return;

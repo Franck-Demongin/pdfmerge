@@ -4,23 +4,24 @@ Fichier d'instructions destiné aux futures sessions Qwen sur ce dépôt. Résum
 
 ## Vue d'ensemble du projet
 
-**PDFMerge** est un outil Rust de fusion de PDF avec sélection et réorganisation de pages par source. Pour chaque fichier source, l'utilisateur décrit les pages souhaitées avec une syntaxe souple (plages ascendantes/descendantes, numéros isolés, doublons, `$` pour la dernière page). Les pages sélectionnées sont concaténées dans l'ordre des entrées sources.
+**PDFMerge** est un outil Rust de fusion de PDF et d’images avec sélection et réorganisation de pages par source. Pour chaque PDF source, l’utilisateur décrit les pages souhaitées avec une syntaxe souple (plages ascendantes/descendantes, numéros isolés, doublons, `$` pour la dernière page). Les images JPG/PNG/WebP sont placées sur des feuilles A4/A3/SRA3 à 300 dpi. Les pages et images sélectionnées sont concaténées dans l’ordre des entrées sources.
 
 Deux modes d'usage, partageant **exactement le même moteur** (`pdfmerge-core`) :
 - **GUI** Slint (usage interactif)
 - **CLI** (automatisation/scripts)
 
-Le cahier des charges détaillé est dans `doc/cahier-des-charges-pdfmerge.md` (à consulter pour tout détail fonctionnel).
+Le cahier des charges détaillé est dans `doc/cahier-des-charges-pdfmerge.md` (à consulter pour tout détail fonctionnel). Le PRD des images est dans `doc/prd-images-v1.md`.
 
 ## État actuel du dépôt
 
 Implémentation fonctionnelle livrée en phase cœur puis app :
 
-- `pdfmerge-core` expose `PageSpec`, `sources`, `output`, `merge` et les types de requête/rapport.
+- `pdfmerge-core` expose `PageSpec`, `sources`, `output`, `merge`, `LayoutOptions`, `PaperSize`, les helpers de géométrie image, le rapport et les types de requête/rapport.
 - `pdfmerge-app` fournit un binaire unique avec aiguillage GUI/CLI.
-- `crates/pdfmerge-core/tests/merge.rs` couvre la fusion (ordre, dimensions, rotation, attributs hérités, doublons, absence de sources, écrasement refusé).
+- `crates/pdfmerge-core/tests/merge.rs` couvre la fusion PDF (ordre, dimensions, rotation, attributs hérités, doublons, absence de sources, écrasement refusé).
+- `crates/pdfmerge-core/tests/images.rs` couvre les images (placement, échelle, rotation, alpha, ordre mixte, rapport).
 - `crates/pdfmerge-app/tests/cli.rs` couvre le comportement CLI (aide, codes de sortie, sélection invalide, sources manquantes, ordre, expansion de dossier, simulation, protections d'écrasement).
-- GUI Slint implémentée : ajout de fichiers/dossiers, réorganisation, validation des sélections, dossier/fichier de sortie, progression et fusion dans un thread séparé.
+- GUI Slint implémentée : ajout de fichiers/dossiers PDF et images, réorganisation/duplication, validation des sélections PDF, carte Options (feuille, marge, échelle, rotation), champ de sortie unique, progression, fusion dans un thread séparé et modal de rapport.
 
 Le fichier historique de contexte a été mis à jour pour refléter cette implémentation.
 
@@ -60,7 +61,7 @@ pdfmerge/
 - L'app autorise ces lints dans `main.rs` parce que `slint::include_modules!()` étend du code généré.
 - Profil release : `lto = true`, `codegen-units = 1`, `strip = true`.
 
-Dépendances centrales disponibles (pas de les redéclarer en dur sauf besoin) : `lopdf 0.36`, `thiserror 2`, `anyhow 1`, `natord 1`, `chrono 0.4 (clock)`, `clap 4 (derive)`, `slint 1`, `slint-build 1`, `rfd 0.15`, `tempfile 3`, `proptest 1`, `assert_cmd 2`.
+Dépendances centrales disponibles (pas de les redéclarer en dur sauf besoin) : `lopdf 0.36`, `image 0.25 (jpeg/png/webp)`, `thiserror 2`, `anyhow 1`, `natord 1`, `chrono 0.4 (clock)`, `clap 4 (derive)`, `slint 1`, `slint-build 1`, `rfd 0.15`, `tempfile 3`, `proptest 1`, `assert_cmd 2`.
 
 ## Commandes de build / exécution / test
 
@@ -100,12 +101,12 @@ Notes machine : `~/.cargo/bin` **n'est pas dans `PATH`**. Environnement de déve
 ## Résumé des exigences clés (voir cahier des charges pour détails)
 
 - **Syntaxe de sélection** (`page_spec`) : grammaire `item`/`plage`/`page` ; espaces ignorés ; crochets englobants tolérés ; `$` = dernière page. Plages ascendantes et **descendantes** (`b-a` donne b..a) volontaires. Numéros hors limites = erreur. Vide = toutes les pages. Messages d'erreur avec position.
-- **Sources** : répertoire non récursif, extension `.pdf` insensible, tri alphabétique naturel (`natord`). Même fichier plusieurs fois avec sélections différentes.
+- **Sources** : répertoire non récursif, extensions `.pdf`, `.jpg`, `.jpeg`, `.png`, `.webp` insensibles à la casse, tri alphabétique naturel (`natord`). Même fichier plusieurs fois avec sélections différentes. Une image = une page, sans sélection de pages.
 - **Sortie** : dossier par défaut = dossier de la 1re source ; nom par défaut `fusion_AAAAMMJJ-HHMMSS.pdf` (heure locale) ; `.pdf` ajouté si absent ; refus si la sortie écraserait une source ; écrasement d'un autre fichier → erreur CLI code 4 sauf `--force`.
 - **Orientation** : conservation de `MediaBox`/`CropBox`/`Resources`/`Rotate`, y compris les attributs hérités des parents.
 - **Fusion** : renumérotation des objets ; matériauser attributs hérités ; écriture atomique via fichier temporaire puis `rename`.
 - **CLI** : clap derive, options `-o/-d/-n/-f/--dry-run/-q/-v/--gui`. Codes de sortie 0–4. `--output` mutuellement exclusif avec `--output-dir/--name`.
-- **GUI** : Slint, `rfd` pour les dialogues, thread séparé + `invoke_from_event_loop`, validation de la sélection, français, modèles `VecModel`.
+- **GUI** : Slint, `rfd` pour les dialogues, thread séparé + `invoke_from_event_loop`, validation de la sélection, français, modèles `VecModel`, carte Options et modal de rapport.
 - **Hors périmètre v1** : édition, OCR, compression, annotations, bookmarks/formulaires, mots de passe/signature, aperçu, récursion des sous-dossiers.
 
 ## Points d'attention techniques clés

@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 lopdf.workspace = true
+image.workspace = true
 thiserror.workspace = true
 natord.workspace = true
 chrono.workspace = true

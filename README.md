@@ -1,6 +1,6 @@
 # PDFMerge
 
-PDFMerge est un outil Rust de fusion de PDF permettant de sélectionner et de réorganiser les pages de chaque fichier source. Il assemble les pages choisies en respectant l'ordre défini par l'utilisateur.
+PDFMerge est un outil Rust de fusion de PDF et d’images permettant de sélectionner et de réorganiser les pages de chaque PDF source. Les images JPG, PNG et WebP sont placées sur des feuilles A4, A3 ou SRA3 à 300 dpi. L’ordre défini par l’utilisateur est conservé.
 
 L'application propose deux modes d'usage partageant le même moteur :
 
@@ -9,15 +9,20 @@ L'application propose deux modes d'usage partageant le même moteur :
 
 ## Fonctionnalités
 
-- fusion de plusieurs PDF dans l'ordre des entrées sources ;
-- sélection de pages par source : pages isolées, plages ascendantes ou descendantes, `$` pour la dernière page, et doublons ;
+- fusion de plusieurs PDF et images dans l'ordre des entrées sources ;
+- ajout d'images `.jpg`, `.jpeg`, `.png` et `.webp` ;
+- placement des images sur une feuille A4, A3 ou SRA3, avec une marge réglable (5 mm par défaut) et une résolution de référence de 300 dpi ;
+- mise à l'échelle optionnelle des images et rotation optionnelle des images paysage ;
+- réduction automatique des images qui dépassent la zone imprimable ;
+- sélection de pages par source PDF : pages isolées, plages ascendantes ou descendantes, `$` pour la dernière page, et doublons ;
 - réorganisation manuelle, suppression et duplication de sources dans l'interface graphique ;
 - validation en direct de la syntaxe de sélection, avec message clair et nombre de pages résultant ;
 - dossier de sortie par défaut dans le dossier de la première source et nom par défaut `fusion_AAAAMMJJ-HHMMSS.pdf` ;
 - contrôle du fichier de sortie avec refus d'écrasement d'une source et confirmation d'écrasement pour un fichier existant ;
 - barre de progression et exécution non bloquante ;
-- tri naturel des PDF lorsqu'un dossier est passé en source ;
-- conservation des dimensions, de l'orientation des pages et des attributs hérités par les pages.
+- rapport d'exécution affiché après fusion et exportable en texte ;
+- tri naturel des fichiers lorsqu'un dossier est passé en source ;
+- conservation des dimensions, de l'orientation des pages PDF et des attributs hérités par les pages.
 
 ## Syntaxe de sélection
 
@@ -47,8 +52,12 @@ Les numéros hors limites sont refusés avec un message clair.
 ```sh
 pdfmerge                    # lance la GUI sans argument
 pdfmerge document.pdf
+pdfmerge photo.jpg
 pdfmerge "a.pdf[3-6,1]" "b.pdf[1-3,51-$]"
-pdfmerge -o sortie.pdf a.pdf b.pdf
+pdfmerge -o sortie.pdf a.pdf photo.png
+pdfmerge --scale-images --page-size A3 --margin 10 photo.jpg
+pdfmerge --rotate-images --scale-images photo-paysage.jpg
+pdfmerge --report rapport.txt a.pdf photo.webp
 pdfmerge -d dossier -n fusion a.pdf b.pdf
 pdfmerge --dry-run a.pdf b.pdf
 pdfmerge -f -q sortie-existante.pdf a.pdf b.pdf
@@ -59,6 +68,11 @@ Options disponibles :
 - `-o, --output` : fichier de sortie complet ;
 - `-d, --output-dir` : dossier de sortie ;
 - `-n, --name` : nom du fichier de sortie ;
+- `--margin <MM>` : marge d’impression des images, 5 mm par défaut ;
+- `--page-size <A4|A3|SRA3>` : taille de feuille pour les images, A4 par défaut ;
+- `--scale-images` : ajuste les images à la zone imprimable ;
+- `--rotate-images` : tourne les images paysage de 90° avant mise à l’échelle ;
+- `--report <CHEMIN>` : écrit le rapport d’exécution en texte ;
 - `-f, --force` : écrase la sortie existante ;
 - `--dry-run` : affiche le plan sans écrire le fichier ;
 - `-q, --quiet` : sortie silencieuse ;
@@ -72,18 +86,20 @@ Codes de sortie :
 | `0` | succès |
 | `1` | usage incorrect |
 | `2` | sélection invalide |
-| `3` | fichier PDF illisible, chiffré ou source introuvable |
+| `3` | fichier PDF ou image illisible, chiffré, corrompu ou source introuvable |
 | `4` | sortie refusée ou impossible à écrire |
 
 ## Usage de l'interface graphique
 
 L'interface graphique est lancée automatiquement sans argument. Elle permet de :
 
-- ajouter des fichiers et dossiers PDF ;
+- ajouter des fichiers et dossiers PDF ou images ;
 - réordonner, supprimer et dupliquer des sources ;
-- saisir une sélection de pages par source avec validation ;
-- choisir le dossier et le nom de fichier de sortie ;
+- saisir une sélection de pages par source PDF avec validation ;
+- régler la feuille, la marge, la mise à l'échelle et la rotation des images ;
+- choisir la sortie avec un champ unique, le sélecteur de fichier de l'OS ou la sortie automatique ;
 - suivre la progression et rester réactive pendant la fusion ;
+- consulter le rapport d'exécution et l'enregistrer en texte ;
 - ouvrir le fichier ou le dossier obtenu après un succès ;
 - confirmer ou annuler l'écrasement d'un fichier existant.
 
@@ -98,7 +114,9 @@ Si le fichier de sortie existe déjà :
 
 La sortie ne peut pas écraser une source, même avec `--force`.
 
-Les sources sont recherchées sans récursion dans les dossiers. Les extensions `.pdf`, `.PDF` et assimilées sont reconnues. Les noms sont triés par ordre alphabétique naturel.
+Les sources sont recherchées sans récursion dans les dossiers. Les extensions `.pdf`, `.jpg`, `.jpeg`, `.png` et `.webp` sont reconnues sans tenir compte de la casse. Les noms sont triés par ordre alphabétique naturel.
+
+Les images sont placées sur une feuille portrait. Leur taille physique est dérivée de 300 dpi. Sans mise à l’échelle, une image conserve sa taille native, mais elle est toujours réduite si elle dépasse la zone imprimable. Les PDFs conservent leur taille et leur orientation d’origine.
 
 ## Compilation depuis les sources
 
@@ -148,6 +166,7 @@ Tests ciblés :
 
 ```sh
 cargo test -p pdfmerge-core
+cargo test -p pdfmerge-core --test images
 cargo test -p pdfmerge-app --test cli
 ```
 

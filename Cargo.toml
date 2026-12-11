@@ -12,6 +12,7 @@ license = "MIT"          # à adapter
 [workspace.dependencies]
 pdfmerge-core = { path = "crates/pdfmerge-core" }
 lopdf = "0.36"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 thiserror = "2"
 anyhow = "1"
 natord = "1"

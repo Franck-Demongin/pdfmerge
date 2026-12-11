@@ -16,13 +16,14 @@ pub fn default_output_dir(first_source: &Path) -> PathBuf {
         return first_source.to_path_buf();
     }
 
-    let looks_like_pdf = first_source
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .map(|extension| extension.eq_ignore_ascii_case("pdf"))
-        .unwrap_or(false);
-    if looks_like_pdf {
-        if let Some(parent) = first_source.parent() {
+    // Un chemin sans extension est traité comme un dossier, même s'il n'existe pas
+    // encore (par exemple un dossier de sortie saisi manuellement).
+    if first_source.extension().is_none() {
+        return first_source.to_path_buf();
+    }
+
+    if let Some(parent) = first_source.parent() {
+        if !parent.as_os_str().is_empty() {
             return parent.to_path_buf();
         }
     }
@@ -152,6 +153,10 @@ mod tests {
     fn default_dir_uses_source_directory() {
         assert_eq!(
             default_output_dir(Path::new("/tmp/folder/in.pdf")),
+            PathBuf::from("/tmp/folder")
+        );
+        assert_eq!(
+            default_output_dir(Path::new("/tmp/folder/photo.jpg")),
             PathBuf::from("/tmp/folder")
         );
         assert_eq!(

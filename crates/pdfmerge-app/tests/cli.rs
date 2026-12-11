@@ -1,4 +1,5 @@
 use assert_cmd::Command;
+use image::{Rgb, RgbImage};
 use lopdf::{Document, Object, dictionary};
 use std::fs;
 use std::path::Path;
@@ -301,5 +302,99 @@ fn output_cannot_overwrite_a_source() -> Result<(), Box<dyn std::error::Error>> 
         .output()?;
     assert!(!result.status.success());
     assert_eq!(result.status.code(), Some(4));
+    Ok(())
+}
+
+#[test]
+fn merges_image_source() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let image_path = temp.path().join("photo.png");
+    let output = temp.path().join("merged.pdf");
+    RgbImage::from_pixel(600, 400, Rgb([20, 40, 60])).save(&image_path)?;
+
+    let result = pdfmerge_command()?
+        .arg(&image_path)
+        .arg("-o")
+        .arg(&output)
+        .output()?;
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+
+    let loaded = Document::load(&output)?;
+    assert_eq!(loaded.get_pages().len(), 1);
+    Ok(())
+}
+
+#[test]
+fn image_options_and_report() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let image_path = temp.path().join("photo.png");
+    let output = temp.path().join("merged.pdf");
+    let report = temp.path().join("report.txt");
+    RgbImage::from_pixel(600, 400, Rgb([20, 40, 60])).save(&image_path)?;
+
+    let result = pdfmerge_command()?
+        .arg(&image_path)
+        .arg("--margin")
+        .arg("10")
+        .arg("--page-size")
+        .arg("A3")
+        .arg("--scale-images")
+        .arg("--rotate-images")
+        .arg("--report")
+        .arg(&report)
+        .arg("-o")
+        .arg(&output)
+        .output()?;
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+
+    let report_text = fs::read_to_string(&report)?;
+    assert!(report_text.contains("PDFMerge report v1"));
+    assert!(report_text.contains("feuille=A3"));
+    assert!(report_text.contains("rotation_images_paysage=oui"));
+    assert!(report_text.contains("IMAGE"));
+    Ok(())
+}
+
+#[test]
+fn image_page_selection_is_rejected() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let image_path = temp.path().join("photo.png");
+    let output = temp.path().join("merged.pdf");
+    RgbImage::from_pixel(10, 10, Rgb([20, 40, 60])).save(&image_path)?;
+
+    let result = pdfmerge_command()?
+        .arg(format!("{}[1]", image_path.display()))
+        .arg("-o")
+        .arg(&output)
+        .output()?;
+    assert!(!result.status.success());
+    assert_eq!(result.status.code(), Some(2));
+    assert!(!output.exists());
+    Ok(())
+}
+
+#[test]
+fn corrupt_image_is_read_error() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let image_path = temp.path().join("broken.png");
+    let output = temp.path().join("merged.pdf");
+    fs::write(&image_path, b"not an image")?;
+
+    let result = pdfmerge_command()?
+        .arg(&image_path)
+        .arg("-o")
+        .arg(&output)
+        .output()?;
+    assert!(!result.status.success());
+    assert_eq!(result.status.code(), Some(3));
+    assert!(!output.exists());
     Ok(())
 }

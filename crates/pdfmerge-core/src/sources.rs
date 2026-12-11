@@ -4,18 +4,65 @@ use natord;
 
 use crate::{PageSpec, SourceEntry, SourceError};
 
-/// Développe un chemin source en entrées PDF.
+/// Type d'une source supportée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceKind {
+    Pdf,
+    Image,
+}
+
+impl SourceKind {
+    /// Déduit le type de source depuis l'extension, insensible à la casse.
+    pub fn from_path(path: &Path) -> Option<Self> {
+        let extension = path.extension().and_then(|extension| extension.to_str())?;
+        if extension.eq_ignore_ascii_case("pdf") {
+            Some(Self::Pdf)
+        } else if is_image_extension(extension) {
+            Some(Self::Image)
+        } else {
+            None
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Pdf => "PDF",
+            Self::Image => "IMAGE",
+        }
+    }
+}
+
+/// Extensions image supportées en v1.
+pub const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp"];
+
+fn is_image_extension(extension: &str) -> bool {
+    IMAGE_EXTENSIONS
+        .iter()
+        .any(|candidate| extension.eq_ignore_ascii_case(candidate))
+}
+
+/// Vrai si le chemin possède une extension image supportée.
+pub fn is_supported_image(path: &Path) -> bool {
+    matches!(SourceKind::from_path(path), Some(SourceKind::Image))
+}
+
+/// Développe un chemin source en entrées PDF et images.
 ///
-/// Un fichier PDF devient une seule entrée. Un répertoire est développé en
-/// une entrée par PDF, sans récursivité (`read_dir` seulement), en acceptant
-/// les extensions `.pdf` quelle que soit leur casse. Les entrées sont triées par
-/// ordre alphabétique naturel.
+/// Un fichier supporté devient une seule entrée. Un répertoire est développé en
+/// une entrée par fichier supporté, sans récursivité (`read_dir` seulement), en
+/// acceptant les extensions sans tenir compte de la casse. Les entrées sont
+/// triées par ordre alphabétique naturel.
 pub fn expand_input(path: &Path) -> Result<Vec<SourceEntry>, SourceError> {
     if path.is_file() {
-        return Ok(vec![SourceEntry {
+        if SourceKind::from_path(path).is_some() {
+            return Ok(vec![SourceEntry {
+                path: path.to_path_buf(),
+                spec: PageSpec::all(),
+            }]);
+        }
+        return Err(SourceError::Unsupported {
             path: path.to_path_buf(),
-            spec: PageSpec::all(),
-        }]);
+        });
     }
 
     if !path.is_dir() {
@@ -51,12 +98,7 @@ pub fn expand_input(path: &Path) -> Result<Vec<SourceEntry>, SourceError> {
         if !file_type.is_file() {
             continue;
         }
-        let is_pdf = entry_path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .map(|ext| ext.eq_ignore_ascii_case("pdf"))
-            .unwrap_or(false);
-        if !is_pdf {
+        if SourceKind::from_path(&entry_path).is_none() {
             continue;
         }
 
@@ -127,6 +169,55 @@ mod tests {
 
         let entries = expand_input(temp.path()).expect("directory");
         assert_eq!(entries.len(), 1);
+    }
+
+    #[test]
+    fn image_extensions_are_supported() {
+        let temp = TempDir::new().expect("temp dir");
+        touch_files(
+            &temp,
+            &[
+                "photo.JPG",
+                "scan.jpeg",
+                "logo.png",
+                "asset.webp",
+                "notes.txt",
+            ],
+        );
+
+        let entries = expand_input(temp.path()).expect("directory");
+        let names: Vec<_> = entries
+            .iter()
+            .map(|entry| entry.path.file_name().unwrap().to_string_lossy())
+            .collect();
+        assert_eq!(
+            names,
+            vec!["asset.webp", "logo.png", "photo.JPG", "scan.jpeg"]
+        );
+    }
+
+    #[test]
+    fn source_kind_is_detected_from_extension() {
+        assert_eq!(
+            SourceKind::from_path(Path::new("a.pdf")),
+            Some(SourceKind::Pdf)
+        );
+        assert_eq!(
+            SourceKind::from_path(Path::new("a.WEBP")),
+            Some(SourceKind::Image)
+        );
+        assert_eq!(SourceKind::from_path(Path::new("a.gif")), None);
+    }
+
+    #[test]
+    fn unsupported_file_is_rejected() {
+        let temp = TempDir::new().expect("temp dir");
+        let file = temp.path().join("note.txt");
+        fs::write(&file, []).expect("file");
+        assert!(matches!(
+            expand_input(&file),
+            Err(SourceError::Unsupported { .. })
+        ));
     }
 
     #[test]

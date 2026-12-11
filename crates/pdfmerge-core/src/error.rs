@@ -51,6 +51,19 @@ pub enum MergeError {
     OutputOverwritesSource(std::path::PathBuf),
     #[error("no sources to merge")]
     NoSources,
+    #[error("unsupported source type: {0}")]
+    UnsupportedSource(std::path::PathBuf),
+    #[error("page selection is not applicable to an image: {0}")]
+    ImageSelection(std::path::PathBuf),
+    #[error("failed to decode image {path:?}: {message}")]
+    ImageDecode {
+        path: std::path::PathBuf,
+        message: String,
+    },
+    #[error("failed to encode image: {0}")]
+    ImageEncode(String),
+    #[error("invalid layout: {0}")]
+    InvalidLayout(#[from] crate::geometry::LayoutError),
 }
 
 /// Erreur de résolution/expansion de sources.
@@ -68,4 +81,6 @@ pub enum SourceError {
         #[source]
         source: std::io::Error,
     },
+    #[error("unsupported source type: {path:?}")]
+    Unsupported { path: std::path::PathBuf },
 }

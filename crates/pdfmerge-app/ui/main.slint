@@ -1,6 +1,6 @@
 import { Theme } from "./theme.slint";
-import { ListView } from "std-widgets.slint";
-import { Panel, AppButton, PrimaryButton, IconButton, TextField, Badge, HintText, ProgressBar, StatusBar } from "./components.slint";
+import { ListView, ComboBox, CheckBox, ScrollView } from "std-widgets.slint";
+import { Panel, AppButton, PrimaryButton, IconButton, TextField, Badge, HintText, ProgressBar, StatusBar, OutputPathField } from "./components.slint";
 
 export struct SourceRow {
     name: string,
@@ -10,20 +10,29 @@ export struct SourceRow {
     pages: string,
     status: string,
     status-error: bool,
+    is-image: bool,
 }
 
 export component AppWindow inherits Window {
     title: @tr("PDFMerge");
     icon: @image-url("../../../assets/icons/pdfmerge-256.png");
-    preferred-width: 920px;
-    preferred-height: 680px;
-    min-width: 720px;
-    min-height: 520px;
+    preferred-width: 1000px;
+    preferred-height: 860px;
+    min-width: 760px;
+    min-height: 640px;
     background: Theme.bg;
 
     in-out property <[SourceRow]> source-model;
-    in-out property <string> output-dir-str: "";
-    in-out property <string> output-name-str: "";
+    in-out property <string> output-path-str: "";
+    in property <string> output-placeholder: "Sortie automatique";
+    in property <bool> output-timestamp-enabled: true;
+    in-out property <string> layout-margin-str: "5";
+    in-out property <int> layout-paper-index: 0;
+    in-out property <bool> layout-scale-images: false;
+    in-out property <bool> layout-rotate-images: false;
+    in property <string> layout-error: "";
+    in property <bool> report-open: false;
+    in property <string> report-text: "";
     in-out property <bool> output-timestamp: false;
     in-out property <bool> drag-active: false;
     in-out property <int> dragged-source-index: -1;
@@ -51,18 +60,24 @@ export component AppWindow inherits Window {
     callback add-directory;
     callback remove-source(int);
     callback pages-edited(int, string);
-    callback output-dir-changed(string);
-    callback output-name-changed(string);
+    callback output-path-changed(string);
+    callback browse-output-path;
+    callback clear-output-path;
     callback output-timestamp-changed(bool);
+    callback margin-changed(string);
+    callback paper-size-changed(int);
+    callback scale-images-changed(bool);
+    callback rotate-images-changed(bool);
     callback move-source(int, int);
     callback merge-clicked;
     callback duplicate-source(int);
     callback clear-sources;
-    callback browse-output-directory;
     callback confirm-overwrite;
     callback cancel-overwrite;
     callback open-result-file;
     callback open-result-directory;
+    callback close-report;
+    callback save-report;
 
     VerticalLayout {
         padding: Theme.padding-window;
@@ -107,7 +122,7 @@ export component AppWindow inherits Window {
                 background: #00000000;
 
                 Text {
-                    text: @tr("Aucun fichier. Ajoutez des PDF ou un dossier pour commencer.");
+                    text: @tr("Aucun fichier. Ajoutez des PDF ou des images pour commencer.");
                     color: Theme.text-muted;
                     font-size: Theme.font-size;
                     horizontal-alignment: center;
@@ -218,10 +233,10 @@ export component AppWindow inherits Window {
                             }
 
                             Badge {
-                                text: row.page-count + " p.";
+                                text: row.is-image ? "IMG" : row.page-count + " p.";
                             }
 
-                            TextField {
+                            if !row.is-image: TextField {
                                 width: 175px;
                                 text: row.pages;
                                 placeholder: @tr("toutes");
@@ -252,38 +267,117 @@ export component AppWindow inherits Window {
         }
 
         Panel {
-            title: @tr("Sortie");
+            title: @tr("Options");
 
             HorizontalLayout {
                 spacing: Theme.gap-small;
 
                 Text {
-                    text: @tr("Dossier");
+                    text: @tr("Feuille");
                     color: Theme.text-muted;
                     font-size: Theme.font-size-small;
                     width: 70px;
                     vertical-alignment: center;
                 }
+
+                ComboBox {
+                    width: 170px;
+                    enabled: !root.merging;
+                    model: ["A4", "A3", "SRA3"];
+                    current-index <=> root.layout-paper-index;
+                    selected(value) => {
+                        root.paper-size-changed(value == "A3" ? 1 : (value == "SRA3" ? 2 : 0));
+                    }
+                }
+
+                Text {
+                    text: @tr("Marge");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-small;
+                    width: 70px;
+                    vertical-alignment: center;
+                }
+
                 TextField {
-                    text <=> root.output-dir-str;
-                    placeholder: @tr("Dossier de sortie");
-                    horizontal-stretch: 1;
+                    width: 170px;
+                    enabled: !root.merging;
+                    text: root.layout-margin-str;
+                    suffix: "mm";
+                    error: root.layout-error != "";
                     edited(value) => {
-                        root.output-dir-changed(value);
+                        root.margin-changed(value);
                     }
                     accepted(value) => {
-                        root.output-dir-changed(value);
+                        root.margin-changed(value);
                     }
                 }
-                AppButton {
-                    text: @tr("Parcourir…");
-                    icon: @image-url("../../../assets/icons/ui/folder-open.svg");
-                    enabled: !root.merging;
-                    clicked => {
-                        root.browse-output-directory();
-                    }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+
+                Text {
+                    text: @tr("300 dpi");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-small;
+                    vertical-alignment: center;
                 }
             }
+
+            HorizontalLayout {
+                spacing: Theme.gap;
+
+                Rectangle {
+                    width: 300px;
+                    height: 24px;
+                    background: transparent;
+
+                    CheckBox {
+                        width: 100%;
+                        text: @tr("Mise à l’échelle des images");
+                        enabled: !root.merging;
+                        checked <=> root.layout-scale-images;
+                        toggled => {
+                            root.scale-images-changed(root.layout-scale-images);
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: 300px;
+                    height: 24px;
+                    background: transparent;
+
+                    CheckBox {
+                        width: 100%;
+                        text: @tr("Rotation des images paysage");
+                        enabled: !root.merging;
+                        checked <=> root.layout-rotate-images;
+                        toggled => {
+                            root.rotate-images-changed(root.layout-rotate-images);
+                        }
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+
+            if root.layout-error != "": Text {
+                text: root.layout-error;
+                color: Theme.error;
+                font-size: Theme.font-size-small;
+                wrap: word-wrap;
+            }
+
+            HintText {
+                text: @tr("Sans mise à l’échelle, l’image garde sa taille à 300 dpi ; elle est toujours réduite si elle dépasse la zone imprimable.");
+            }
+        }
+
+        Panel {
+            title: @tr("Sortie");
 
             HorizontalLayout {
                 spacing: Theme.gap-small;
@@ -295,16 +389,22 @@ export component AppWindow inherits Window {
                     width: 70px;
                     vertical-alignment: center;
                 }
-                TextField {
-                    text: root.output-name-str;
-                    placeholder: @tr("fusion_20261022-143507");
-                    suffix: ".pdf";
-                    horizontal-stretch: 1;
+
+                OutputPathField {
+                    text: root.output-path-str;
+                    placeholder: root.output-placeholder;
+                    enabled: !root.merging;
                     edited(value) => {
-                        root.output-name-changed(value);
+                        root.output-path-changed(value);
                     }
                     accepted(value) => {
-                        root.output-name-changed(value);
+                        root.output-path-changed(value);
+                    }
+                    browse => {
+                        root.browse-output-path();
+                    }
+                    cleared => {
+                        root.clear-output-path();
                     }
                 }
             }
@@ -317,43 +417,18 @@ export component AppWindow inherits Window {
                     vertical-alignment: center;
                 }
 
-                Rectangle {
-                    width: 18px;
-                    height: 18px;
-                    border-radius: 4px;
-                    background: Theme.control;
-                    border-width: 1px;
-                    border-color: Theme.control-border;
-
-                    Text {
-                        text: root.output-timestamp ? "✓" : "";
-                        color: Theme.text;
-                        font-size: Theme.font-size;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-
-                    touch-area := TouchArea {
-                        enabled: !root.merging;
-                        mouse-cursor: root.merging ? default : pointer;
-                        clicked => {
-                            if (!root.merging) {
-                                root.output-timestamp-changed(!root.output-timestamp);
-                            }
-                        }
-                    }
-                }
-
-                Text {
+                CheckBox {
                     text: @tr("Horodater le fichier");
-                    color: Theme.text;
-                    font-size: Theme.font-size-small;
-                    vertical-alignment: center;
+                    checked <=> root.output-timestamp;
+                    enabled: root.output-timestamp-enabled && !root.merging;
+                    toggled => {
+                        root.output-timestamp-changed(root.output-timestamp);
+                    }
                 }
             }
 
             HintText {
-                text: @tr("La sortie suit le dossier de la première source tant que le champ n'est pas modifié.");
+                text: @tr("Vide = sortie automatique. Un nom seul utilise le dossier de la première source.");
             }
         }
 
@@ -401,7 +476,7 @@ export component AppWindow inherits Window {
 
             PrimaryButton {
                 text: @tr("Fusionner");
-                enabled: root.can-merge && !root.merging && !root.confirm-open;
+                enabled: root.can-merge && !root.merging && !root.confirm-open && !root.report-open;
                 clicked => {
                     root.merge-clicked();
                 }
@@ -477,6 +552,69 @@ export component AppWindow inherits Window {
                                 clicked => {
                                     root.confirm-overwrite();
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+
+    if root.report-open: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #00000080;
+
+        VerticalLayout {
+            alignment: center;
+
+            Rectangle {
+                width: 760px;
+                height: 580px;
+                border-radius: Theme.radius-panel;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.panel-border;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+
+                    Text {
+                        text: @tr("Rapport d’exécution");
+                        color: Theme.text;
+                        font-size: Theme.font-size-title;
+                        font-weight: 700;
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 1;
+
+                        Text {
+                            text: root.report-text;
+                            color: Theme.text;
+                            font-size: Theme.font-size-small;
+                            font-family: "monospace";
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Theme.gap-small;
+                        alignment: end;
+
+                        AppButton {
+                            text: @tr("Enregistrer…");
+                            clicked => {
+                                root.save-report();
+                            }
+                        }
+
+                        PrimaryButton {
+                            text: @tr("Fermer");
+                            clicked => {
+                                root.close-report();
                             }
                         }
                     }

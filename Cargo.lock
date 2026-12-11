@@ -3858,6 +3858,7 @@ dependencies = [
  "assert_cmd",
  "chrono",
  "clap",
+ "image",
  "lopdf",
  "opener",
  "pdfmerge-core",
@@ -3873,6 +3874,7 @@ name = "pdfmerge-core"
 version = "0.2.2"
 dependencies = [
  "chrono",
+ "image",
  "lopdf",
  "natord",
  "proptest",

@@ -165,6 +165,7 @@ export component TextField inherits Rectangle {
     in property <string> placeholder: "";
     in property <string> suffix: "";
     in property <bool> error: false;
+    in property <bool> enabled: true;
     callback edited(string);
     callback accepted(string);
 
@@ -200,6 +201,7 @@ export component TextField inherits Rectangle {
 
                 TextInput {
                     text <=> root.text;
+                    enabled: root.enabled;
                     color: Theme.text;
                     font-size: Theme.font-size;
                     vertical-alignment: center;
@@ -324,5 +326,70 @@ export component StatusBar inherits Rectangle {
 
             @children
         }
+    }
+}
+
+export component OutputPathField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder: "";
+    in property <bool> enabled: true;
+    callback edited(string);
+    callback accepted(string);
+    callback browse;
+    callback cleared;
+
+    height: Theme.control-height;
+    border-radius: Theme.radius-control;
+    background: Theme.control;
+    border-width: 1px;
+    border-color: Theme.control-border;
+    clip: true;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 2px;
+        spacing: 2px;
+
+        TextInput {
+            text <=> root.text;
+            enabled: root.enabled;
+            color: Theme.text;
+            font-size: Theme.font-size;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            edited => {
+                root.edited(self.text);
+            }
+            accepted => {
+                root.accepted(self.text);
+            }
+        }
+
+        if root.text != "" && root.enabled: IconButton {
+            text: "×";
+            width: 24px;
+            height: 24px;
+            clicked => {
+                root.cleared();
+            }
+        }
+
+        IconButton {
+            icon: @image-url("../../../assets/icons/ui/folder-open.svg");
+            enabled: root.enabled;
+            clicked => {
+                root.browse();
+            }
+        }
+    }
+
+    if root.text == "": Text {
+        text: root.placeholder;
+        x: 10px;
+        y: (parent.height - self.height) / 2;
+        color: Theme.text-muted;
+        font-size: Theme.font-size;
+        overflow: elide;
+        width: parent.width - 90px;
     }
 }
